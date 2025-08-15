@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Vehicle Spending Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<style>
+:root{--bg:#0e1117;--panel:#161b22;--panel-2:#1f2630;--text:#e6edf3;--muted:#9aa4b2;--brand:#3b82f6;--accent:#f59e0b;--chip:#2b3340;--chip-active:#3a4454;--border:#2a3240}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+.wrap{max-width:1200px;margin:0 auto;padding:18px 14px 40px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 14px;background:var(--panel);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
+header img{height:36px;width:auto;object-fit:contain}
+.grid{display:grid;grid-template-columns:1fr;gap:14px}
+@media (min-width:900px){.grid{grid-template-columns:380px 1fr}}
+.panel{background:linear-gradient(180deg,var(--panel),var(--panel-2));border:1px solid var(--border);border-radius:12px;padding:12px}
+h3{margin:0 0 8px 0;font-size:16px}
+label{font-size:12px;color:var(--muted)}
+.btn{appearance:none;border:1px solid var(--border);background:var(--panel-2);color:var(--text);padding:8px 10px;border-radius:8px;cursor:pointer}
+.btn.primary{background:var(--brand);border-color:transparent;color:white}
+.small{font-size:11px;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.chip{padding:6px 10px;border-radius:999px;background:var(--chip);border:1px solid var(--border);font-size:12px;user-select:none;cursor:pointer}
+.chip.active{background:var(--chip-active)}
+.chip-actions{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+select,input[type="file"]{width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;background:#0f141b;color:var(--text)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kpi{display:flex;gap:8px;align-items:baseline;font-size:14px}
+.kpi strong{font-size:20px}
+.chart-card{border:1px solid var(--border);border-radius:12px;background:var(--panel-2);padding:10px;margin-top:12px}
+.chart-card h4{margin:0 0 6px 0;font-size:14px;color:#dbe5ef;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chart-wrap{position:relative;width:100%;height:320px;overflow:hidden}
+.segment{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.segment button{background:transparent;border:0;padding:6px 10px;color:var(--text);cursor:pointer}
+.segment button.active{background:var(--chip-active)}
+.table-wrap{overflow:auto;max-height:420px;border:1px solid var(--border);border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:8px;border-bottom:1px solid var(--border);text-align:left}
+th{position:sticky;top:0;background:var(--panel);z-index:1}
+.header-title{display:flex;align-items:center;gap:10px}
+.title-text{font-weight:600}
+.reset-small{padding:6px 10px;font-size:12px}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+hr{border:none;border-top:1px solid var(--border);margin:10px 0}
+.ytd-summary{margin-top:6px;font-size:12px;color:var(--muted)}
+.nodata{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;color:#dbe5ef;pointer-events:none}
+.placeholder{padding:8px;font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <div class="header-title">
+    <!-- Put your logo file next to this HTML. Change src if needed. -->
+    <img src="1289C2EC-6002-445A-AD96-FB825E165364.jpeg" alt="Logo" />
+    <div class="title-text">Vehicle Spending Dashboard</div>
+  </div>
+  <button id="resetBtn" class="btn reset-small">Reset</button>
+</header>
+
+<div class="wrap">
+  <div class="grid">
+    <!-- Left: Import + Roster + Filters -->
+    <div class="panel">
+      <h3>Import & Column Mapping</h3>
+
+      <label>Upload Spend CSV</label>
+      <input type="file" id="csvFile" accept=".csv" />
+
+      <div id="mappingBox" style="display:none;">
+        <hr />
+        <div class="field-row">
+          <div>
+            <label>Date column</label>
+            <select id="colDate"></select>
+          </div>
+          <div>
+            <label>Vehicle/Equipment column</label>
+            <select id="colVehicle"></select>
+          </div>
+        </div>
+        <div class="field-row">
+          <div>
+            <label>Quantity column</label>
+            <select id="colQty"></select>
+          </div>
+          <div>
+            <label>Unit Cost column</label>
+            <select id="colUnitCost"></select>
+          </div>
+        </div>
+        <div class="field-row">
+          <div>
+            <label>Total Cost column</label>
+            <select id="colTotalCost"></select>
+          </div>
+          <div>
+            <label>Description column (optional)</label>
+            <select id="colDesc"></select>
+          </div>
+        </div>
+        <div class="field-row">
+          <div>
+            <label>Item Number column (optional)</label>
+            <select id="colItem"></select>
+          </div>
+          <div></div>
+        </div>
+
+        <div class="chip-actions">
+          <button id="applyMapping" class="btn primary">Apply Mapping</button>
+          <span id="parseInfo" class="small"></span>
+        </div>
+      </div>
+
+      <hr />
+      <h3>Manager Roster (optional)</h3>
+      <div class="field-row">
+        <div>
+          <label>Upload Roster CSV</label>
+          <input type="file" id="rosterFile" accept=".csv" />
+        </div>
+        <div style="display:flex;align-items:flex-end;gap:8px">
+          <button id="downloadRosterTemplate" class="btn">Download Roster Template</button>
+        </div>
+      </div>
+      <div class="small" id="rosterInfo">Roster columns: <b>VehicleNumber</b>, <b>Manager</b>. Vehicles not present will appear as <b>Unassigned</b>.</div>
+
+      <hr />
+      <h3 style="margin-top:10px;">Filters</h3>
+
+      <div class="row">
+        <div>
+          <label>Year</label>
+          <select id="yearSelect"></select>
+        </div>
+        <div>
+          <label>Breakdown</label>
+          <select id="breakdown">
+            <option value="week">Weekly</option>
+            <option value="month">Monthly</option>
+          </select>
+        </div>
+      </div>
+
+      <label style="margin-top:8px;display:block;">Managers (tap to add)</label>
+      <div id="managerChips" class="chips"></div>
+      <div class="chip-actions">
+        <button id="selectAll" class="btn">Select All</button>
+        <button id="clearAll" class="btn">Clear</button>
+      </div>
+
+      <div class="row" style="margin-top:10px;">
+        <div>
+          <label>Month (weekly only)</label>
+          <select id="monthSelect"></select>
+        </div>
+        <div>
+          <label>Period</label>
+          <select id="period"></select>
+        </div>
+      </div>
+
+      <div class="small" id="periodDesc" style="margin-top:6px;">—</div>
+      <div class="small" style="margin-top:8px;">
+        Weekly: Month and Week are independent. Monthly: Month ↔ Period stay in sync.
+      </div>
+    </div>
+
+    <!-- Right: KPIs + Charts + Table -->
+    <div class="panel">
+      <h3>KPIs</h3>
+      <div class="kpi">Total Overall Spending: <strong id="kpiTotal">$0</strong></div>
+
+      <div class="chart-card">
+        <h4>Spending per Manager (Selected Period)</h4>
+        <div class="chart-wrap"><canvas id="managerChart"></canvas><div id="mgrNoData" class="nodata">Upload CSV to see data</div></div>
+      </div>
+
+      <div class="chart-card">
+        <h4 id="vehTitle">Top Vehicle per Manager (tap to drill in)</h4>
+        <div class="chart-wrap"><canvas id="vehicleChart"></canvas><div id="vehNoData" class="nodata">Upload CSV to see data</div></div>
+        <div class="small" id="vehicleHint"></div>
+      </div>
+
+      <div class="chart-card">
+        <h4>
+          <span>YTD Spending Trend (<span id="ytdModeLabel">Weekly</span>)</span>
+          <span class="segment">
+            <button id="ytdCombinedBtn" class="active">Combined</button>
+            <button id="ytdByMgrBtn">By manager</button>
+          </span>
+        </h4>
+        <div class="chart-wrap" id="ytdWrap" style="height:340px">
+          <canvas id="ytdChart"></canvas>
+          <div id="ytdNoData" class="nodata">Upload CSV to see data</div>
+        </div>
+        <div id="ytdSummary" class="ytd-summary"></div>
+      </div>
+
+      <div class="chart-card">
+        <h4>Purchase Details</h4>
+        <div class="table-wrap">
+          <table id="detailTable">
+            <thead>
+              <tr>
+                <th>Date</th><th>Manager</th><th>Vehicle</th>
+                <th>Quantity</th><th>Unit Cost</th><th>Total Cost</th>
+                <th>Description</th><th>Item #</th>
+              </tr>
+            </thead>
+            <tbody><tr><td colspan="8" class="placeholder">Upload CSV to see rows</td></tr></tbody>
+          </table>
+        </div>
+        <div class="small" id="selectionInfo"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===== Utilities ===== */
+const fmtUSD = v => '$' + (isFinite(v)?Math.round(v):0).toLocaleString();
+const colorFor = (name, a=1)=>{ const h=[...name].reduce((s,c)=>s+c.charCodeAt(0),0); return `rgba(${(h*37)%255},${(h*67)%255},${(h*97)%255},${a})`; };
+const monthKeyStr = (y,m) => `${y}-${String(m+1).padStart(2,'0')}`;
+function weekNoInMonth(d){ const day=d.getDate(); if(day<=7)return 1; if(day<=14)return 2; if(day<=21)return 3; return 4; }
+function monthWeeks(y,m){ const end=new Date(y,m+1,0); const starts=[1,8,15,22].map(d=>new Date(y,m,d));
+  return starts.map((s,i)=>({start:s,end:i<3?new Date(y,m,s.getDate()+6):end,label:`${s.toLocaleString('en-US',{month:'short'})} ${s.getDate()}–${(i<3?new Date(y,m,s.getDate()+6):end).getDate()}`})); }
+function downloadTextFile(filename, text){
+  const blob = new Blob([text], {type:'text/csv;charset=utf-8;'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download=filename; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(url); a.remove(); }, 100);
+}
+
+/* ===== Data (starts empty) ===== */
+let data = [];
+let rosterMap = new Map(); // VehicleNumber -> Manager
+
+/* ===== State ===== */
+let selectedYear = new Date().getFullYear();
+let managers = [];
+let selectedManagers = [];
+let selectedVehicle = null;
+let breakdown = 'week';
+let monthsPresent = [];
+let latestMonthIndex = 0;
+let chosenMonthIndex = 0;
+let periodKey = '1'; // week: '1'..'4' | month: 'YYYY-MM'
+let ytdView = 'combined';
+
+/* ===== Elements ===== */
+const chipsEl = document.getElementById('managerChips');
+const kpiEl = document.getElementById('kpiTotal');
+const breakdownEl = document.getElementById('breakdown');
+const yearSelectEl = document.getElementById('yearSelect');
+const monthSelectEl = document.getElementById('monthSelect');
+const periodEl = document.getElementById('period');
+const periodDescEl = document.getElementById('periodDesc');
+const selectionInfo = document.getElementById('selectionInfo');
+const ytdModeLbl = document.getElementById('ytdModeLabel');
+const ytdCombinedBtn = document.getElementById('ytdCombinedBtn');
+const ytdByMgrBtn = document.getElementById('ytdByMgrBtn');
+const ytdNoDataEl = document.getElementById('ytdNoData');
+const ytdSummaryEl = document.getElementById('ytdSummary');
+const mgrNoData = document.getElementById('mgrNoData');
+const vehNoData = document.getElementById('vehNoData');
+
+const csvFileEl = document.getElementById('csvFile');
+const mappingBox = document.getElementById('mappingBox');
+const parseInfo = document.getElementById('parseInfo');
+const colDate = document.getElementById('colDate');
+const colVehicle = document.getElementById('colVehicle');
+const colQty = document.getElementById('colQty');
+const colUnitCost = document.getElementById('colUnitCost');
+const colTotalCost = document.getElementById('colTotalCost');
+const colDesc = document.getElementById('colDesc');
+const colItem = document.getElementById('colItem');
+const applyMappingBtn = document.getElementById('applyMapping');
+
+const rosterFileEl = document.getElementById('rosterFile');
+const rosterInfoEl = document.getElementById('rosterInfo');
+const downloadRosterBtn = document.getElementById('downloadRosterTemplate');
+
+let managerChart, vehicleChart, ytdChart;
+
+/* ===== Helpers ===== */
+function yearsInData(){
+  return Array.from(new Set(data.map(r=>new Date(r.Date).getFullYear()))).sort((a,b)=>a-b);
+}
+function latestYearInData(){
+  const ys = yearsInData(); return ys[ys.length-1] || new Date().getFullYear();
+}
+function monthsForYear(y){
+  return Array.from(new Set(data.filter(r=>new Date(r.Date).getFullYear()===y).map(r=>new Date(r.Date).getMonth()))).sort((a,b)=>a-b);
+}
+function valueTotal(row){
+  const tot = Number(row.TotalCost);
+  if (!isNaN(tot)) return tot;
+  const unit = Number(row.UnitCost)||0;
+  const qty = Number(row.Quantity)||1;
+  return unit*qty;
+}
+function effectiveManager(row){
+  const m = rosterMap.get(row.VehicleNumber);
+  if (m && String(m).trim()) return String(m).trim();
+  return row.Manager ? row.Manager : 'Unassigned';
+}
+function managersForYear(y){
+  return Array.from(new Set(data.filter(r=>new Date(r.Date).getFullYear()===y).map(effectiveManager))).sort();
+}
+
+/* ===== UI Builders ===== */
+function buildYearSelect(){
+  yearSelectEl.innerHTML='';
+  const ys = yearsInData();
+  if (!ys.length){ const opt=document.createElement('option'); opt.value=''; opt.textContent='—'; yearSelectEl.appendChild(opt); return; }
+  ys.forEach(y=>{
+    const opt=document.createElement('option'); opt.value=y; opt.textContent=y; yearSelectEl.appendChild(opt);
+  });
+  yearSelectEl.value = selectedYear;
+}
+function buildManagerChips(){
+  managers = managersForYear(selectedYear);
+  selectedManagers = selectedManagers.filter(m=>managers.includes(m));
+  chipsEl.innerHTML='';
+  if (!managers.length){ chipsEl.innerHTML='<span class="small">— no managers yet —</span>'; return; }
+  managers.forEach(m=>{
+    const chip=document.createElement('div');
+    chip.className='chip'+(selectedManagers.includes(m)?' active':'');
+    chip.textContent=m;
+    chip.onclick=()=>{ if(!selectedManagers.includes(m)){ selectedManagers.push(m); buildManagerChips(); refreshAll(); } };
+    chipsEl.appendChild(chip);
+  });
+}
+function buildMonthSelect(){
+  monthsPresent = monthsForYear(selectedYear);
+  latestMonthIndex = monthsPresent[monthsPresent.length-1] ?? 0;
+  if (!monthsPresent.includes(chosenMonthIndex)) chosenMonthIndex = latestMonthIndex;
+  monthSelectEl.innerHTML='';
+  if (!monthsPresent.length){ const opt=document.createElement('option'); opt.value=''; opt.textContent='—'; monthSelectEl.appendChild(opt); return; }
+  monthsPresent.forEach(mi=>{
+    const opt=document.createElement('option');
+    opt.value=mi; opt.textContent=new Date(selectedYear,mi,1).toLocaleString('en-US',{month:'long'});
+    monthSelectEl.appendChild(opt);
+  });
+  monthSelectEl.value = chosenMonthIndex;
+}
+function buildPeriodSelect(){
+  periodEl.innerHTML='';
+  if (!monthsPresent.length){ const opt=document.createElement('option'); opt.value=''; opt.textContent='—'; periodEl.appendChild(opt); periodDescEl.textContent='—'; return; }
+  if (breakdown==='week'){
+    const wks=monthWeeks(selectedYear,chosenMonthIndex);
+    wks.forEach((wk,i)=>{
+      const opt=document.createElement('option');
+      opt.value=String(i+1);
+      const monShort=new Date(selectedYear,chosenMonthIndex,1).toLocaleString('en-US',{month:'short'});
+      opt.textContent=`${monShort} – Week ${i+1} (${wk.label})`; periodEl.appendChild(opt);
+    });
+    if (!['1','2','3','4'].includes(periodKey)) periodKey='1';
+    periodEl.value=periodKey;
+    periodDescEl.textContent=`${new Date(selectedYear,chosenMonthIndex,1).toLocaleString('en-US',{month:'long'})} • Week ${periodKey} (${wks[Number(periodKey)-1].label})`;
+  } else {
+    monthsPresent.forEach(mi=>{
+      const key=monthKeyStr(selectedYear,mi);
+      const opt=document.createElement('option'); opt.value=key; opt.textContent=key; periodEl.appendChild(opt);
+    });
+    if (typeof periodKey!=='string' || !periodKey.startsWith(String(selectedYear))) periodKey=monthKeyStr(selectedYear,latestMonthIndex);
+    periodEl.value=periodKey;
+    periodDescEl.textContent=periodKey;
+    chosenMonthIndex = Number(periodKey.split('-')[1]) - 1; // sync
+    monthSelectEl.value = chosenMonthIndex;
+  }
+}
+
+/* ===== Filtering ===== */
+function filterRowsForCharts(){
+  return data.filter(r=>{
+    const d=new Date(r.Date);
+    if (d.getFullYear()!==Number(selectedYear)) return false;
+    const mgr = effectiveManager(r);
+    if (!selectedManagers.includes(mgr)) return false;
+    if (selectedVehicle && r.VehicleNumber!==selectedVehicle) return false;
+    if (breakdown==='week'){
+      return d.getMonth()===chosenMonthIndex && String(weekNoInMonth(d))===periodKey;
+    } else {
+      return monthKeyStr(selectedYear,d.getMonth())===periodKey;
+    }
+  });
+}
+function rowsForYTD(){ return data.filter(r=> new Date(r.Date).getFullYear()===Number(selectedYear)); }
+
+/* ===== Renderers ===== */
+function renderKPI(rows){
+  const total = rows.reduce((s,r)=>s+valueTotal(r),0);
+  kpiEl.textContent = fmtUSD(total);
+}
+function renderManagerChart(rows){
+  if (managerChart) managerChart.destroy();
+  mgrNoData.style.display = rows.length? 'none':'flex';
+  const labels=[...selectedManagers];
+  const totals=labels.map(m=>rows.filter(r=>effectiveManager(r)===m).reduce((s,r)=>s+valueTotal(r),0));
+  managerChart=new Chart(document.getElementById('managerChart'),{
+    type:'bar',
+    data:{labels,datasets:[{label:(breakdown==='week'?`Week ${periodKey}`:periodEl.value),data:totals,backgroundColor:'#3b82f6'}]},
+    options:{responsive:true,maintainAspectRatio:false,scales:{y:{beginAtZero:true}}}
+  });
+}
+function renderVehicleChart(rows){
+  if (vehicleChart) vehicleChart.destroy();
+  vehNoData.style.display = rows.length? 'none':'flex';
+  let labels=[],values=[];
+  if (selectedManagers.length>1){
+    selectedManagers.forEach(m=>{
+      const map={};
+      rows.filter(r=>effectiveManager(r)===m).forEach(r=>{
+        const v=valueTotal(r);
+        map[r.VehicleNumber]=(map[r.VehicleNumber]||0)+v;
+      });
+      const top=Object.entries(map).sort((a,b)=>b[1]-a[1])[0];
+      if (top){ labels.push(`${m} — ${top[0]}`); values.push(top[1]); }
+    });
+    document.getElementById('vehTitle').textContent='Top Vehicle per Manager (tap to drill in)';
+    document.getElementById('vehicleHint').textContent='Tap a bar to filter that vehicle; tap again to clear.';
+  } else if (selectedManagers.length===1){
+    const m=selectedManagers[0];
+    const map={};
+    rows.filter(r=>effectiveManager(r)===m).forEach(r=>{
+      const v=valueTotal(r);
+      map[r.VehicleNumber]=(map[r.VehicleNumber]||0)+v;
+    });
+    const entries=Object.entries(map).sort((a,b)=>b[1]-a[1]);
+    labels=entries.map(e=>e[0]); values=entries.map(e=>e[1]);
+    document.getElementById('vehTitle').textContent=`All Vehicles for ${m}`;
+    document.getElementById('vehicleHint').textContent='Tap a bar to filter; tap again to clear.';
+  } else { labels=[]; values=[]; }
+
+  const h=Math.max(280,22*labels.length+60);
+  document.getElementById('vehicleChart').parentElement.style.height=h+'px';
+
+  vehicleChart=new Chart(document.getElementById('vehicleChart'),{
+    type:'bar',
+    data:{labels,datasets:[{label:(breakdown==='week'?`Week ${periodKey}`:periodEl.value),data:values,backgroundColor:'#22c55e'}]},
+    options:{
+      indexAxis:'y',responsive:true,maintainAspectRatio:false,scales:{x:{beginAtZero:true}},
+      onClick:(evt,els)=>{
+        if(!els.length) return;
+        const idx=els[0].index;
+        const label=labels[idx];
+        const vnum=label.includes('—')?label.split('—')[1].trim():label.trim();
+        selectedVehicle=(selectedVehicle===vnum)?null:vnum;
+        refreshAll();
+      }
+    }
+  });
+}
+function renderYTDChart(){
+  const rows = rowsForYTD();
+  let labels = [];
+  if (monthsPresent.length===0){ labels=[]; }
+  else if (breakdown==='week'){
+    monthsPresent.forEach(mi=>{ for(let w=1; w<=4; w++) labels.push(`${selectedYear}-${String(mi+1).padStart(2,'0')}-W${w}`); });
+  } else {
+    monthsPresent.forEach(mi=> labels.push(`${selectedYear}-${String(mi+1).padStart(2,'0')}`));
+  }
+  function keyForRow(r){
+    const d=new Date(r.Date);
+    if (breakdown==='week'){ return `${selectedYear}-${String(d.getMonth()+1).padStart(2,'0')}-W${weekNoInMonth(d)}`; }
+    return `${selectedYear}-${String(d.getMonth()+1).padStart(2,'0')}`;
+  }
+  const prettyLabels = labels.map(l=>{
+    if (breakdown==='week'){ const [ym,w]=l.split('-W'); const mIdx=Number(ym.split('-')[1])-1; const mon=new Date(selectedYear,mIdx,1).toLocaleString('en-US',{month:'short'}); return `${mon} W${w}`; }
+    return l;
+  });
+  function seriesFor(filterManager=null){
+    return labels.map(k=>{
+      let sum=0;
+      rows.forEach(r=>{
+        const mgr=effectiveManager(r);
+        if (!selectedManagers.includes(mgr)) return;
+        if (filterManager && mgr!==filterManager) return;
+        if (selectedVehicle && r.VehicleNumber!==selectedVehicle) return;
+        if (keyForRow(r)===k) sum += valueTotal(r);
+      });
+      return sum;
+    });
+  }
+  const datasets=[];
+  if (ytdView==='combined'){
+    datasets.push({label:`YTD (${breakdown})`,data:seriesFor(null),borderColor:'#f59e0b',backgroundColor:'rgba(245,158,11,.18)',fill:true,tension:.3});
+  } else {
+    selectedManagers.forEach(m=>{
+      datasets.push({label:m,data:seriesFor(m),borderColor:colorFor(m,1),backgroundColor:colorFor(m,.18),fill:true,tension:.3});
+    });
+  }
+  const hasAnyData = datasets.some(ds=>ds.data.some(v=>v>0));
+  ytdNoDataEl.style.display = hasAnyData ? 'none' : 'flex';
+  if (ytdChart) ytdChart.destroy();
+  ytdChart=new Chart(document.getElementById('ytdChart'),{
+    type:'line',
+    data:{labels:prettyLabels,datasets},
+    options:{responsive:true,maintainAspectRatio:false,scales:{y:{beginAtZero:true}}}
+  });
+  ytdModeLbl.textContent = (breakdown==='week'?'Weekly':'Monthly');
+  const totals={};
+  if (ytdView==='combined'){ totals['Combined']=datasets[0]?.data.reduce((a,b)=>a+b,0)||0; }
+  else { datasets.forEach(ds=> totals[ds.label]=ds.data.reduce((a,b)=>a+b,0)); }
+  const parts=Object.entries(totals).map(([k,v])=>`${k}: ${fmtUSD(v)}`);
+  ytdSummaryEl.textContent = parts.length?('YTD totals — '+parts.join(' • ')):'';
+}
+function renderTable(rows){
+  const body=document.querySelector('#detailTable tbody');
+  body.innerHTML='';
+  if (!rows.length){
+    const tr=document.createElement('tr'); const td=document.createElement('td'); td.colSpan=8; td.className='placeholder'; td.textContent='Upload CSV to see rows'; tr.appendChild(td); body.appendChild(tr);
+    selectionInfo.textContent='';
+    return;
+  }
+  rows.slice().sort((a,b)=>new Date(a.Date)-new Date(b.Date)).forEach(r=>{
+    const tr=document.createElement('tr');
+    const cells=[ r.Date, effectiveManager(r), r.VehicleNumber, r.Quantity ?? '', fmtUSD(r.UnitCost ?? 0), fmtUSD(valueTotal(r)), r.Description ?? '', r.ItemNumber ?? '' ];
+    cells.forEach(v=>{ const td=document.createElement('td'); td.textContent=v; tr.appendChild(td); });
+    body.appendChild(tr);
+  });
+  const bits=[];
+  bits.push(selectedManagers.length===managers.length?'All managers':selectedManagers.join(', '));
+  if(breakdown==='week'){
+    const wks=monthWeeks(selectedYear,chosenMonthIndex);
+    bits.push(`${new Date(selectedYear,chosenMonthIndex,1).toLocaleString('en-US',{month:'long'})} • Week ${periodKey} (${wks[Number(periodKey)-1].label})`);
+  } else bits.push(periodEl.value||'');
+  if(selectedVehicle) bits.push(`Vehicle: ${selectedVehicle}`);
+  selectionInfo.textContent=bits.filter(Boolean).join(' • ');
+}
+
+/* ===== Glue ===== */
+function refreshAll(){
+  const rows=filterRowsForCharts();
+  renderKPI(rows);
+  renderManagerChart(rows);
+  renderVehicleChart(rows);
+  renderYTDChart();
+  renderTable(rows);
+}
+
+/* ===== Events: Filters & Controls ===== */
+document.getElementById('selectAll').onclick=()=>{ selectedManagers=[...managersForYear(selectedYear)]; buildManagerChips(); refreshAll(); };
+document.getElementById('clearAll').onclick =()=>{ selectedManagers=[]; selectedVehicle=null; buildManagerChips(); refreshAll(); };
+document.getElementById('resetBtn').onclick =()=>{
+  selectedYear = latestYearInData();
+  selectedManagers=[...managersForYear(selectedYear)];
+  selectedVehicle=null;
+  breakdown='week'; breakdownEl.value='week';
+  monthsPresent = monthsForYear(selectedYear);
+  latestMonthIndex = monthsPresent[monthsPresent.length-1] ?? 0;
+  chosenMonthIndex=latestMonthIndex;
+  periodKey='1';
+  ytdView='combined';
+  ytdCombinedBtn.classList.add('active'); ytdByMgrBtn.classList.remove('active');
+  buildYearSelect(); buildManagerChips(); buildMonthSelect(); buildPeriodSelect(); refreshAll();
+};
+ytdCombinedBtn.onclick=()=>{ ytdView='combined'; ytdCombinedBtn.classList.add('active'); ytdByMgrBtn.classList.remove('active'); renderYTDChart(); };
+ytdByMgrBtn.onclick   =()=>{ ytdView='byManager'; ytdByMgrBtn.classList.add('active'); ytdCombinedBtn.classList.remove('active'); renderYTDChart(); };
+
+yearSelectEl.onchange = ()=>{
+  selectedYear = Number(yearSelectEl.value);
+  selectedManagers = []; // start empty so you choose
+  selectedVehicle = null;
+  monthsPresent = monthsForYear(selectedYear);
+  latestMonthIndex = monthsPresent[monthsPresent.length-1] ?? 0;
+  chosenMonthIndex = latestMonthIndex;
+  periodKey = (breakdown==='week') ? '1' : monthKeyStr(selectedYear, latestMonthIndex);
+  buildManagerChips(); buildMonthSelect(); buildPeriodSelect(); refreshAll();
+};
+breakdownEl.onchange=()=>{
+  breakdown=breakdownEl.value;
+  buildMonthSelect();
+  if(breakdown==='week'){ periodKey='1'; }
+  else { periodKey=monthKeyStr(selectedYear,latestMonthIndex); chosenMonthIndex=latestMonthIndex; }
+  buildPeriodSelect(); refreshAll();
+};
+monthSelectEl.onchange=()=>{
+  const newIdx=Number(monthSelectEl.value);
+  if (breakdown==='week'){ chosenMonthIndex=newIdx; buildPeriodSelect(); refreshAll(); }
+  else { chosenMonthIndex=newIdx; periodKey=monthKeyStr(selectedYear,chosenMonthIndex); buildPeriodSelect(); refreshAll(); }
+};
+periodEl.onchange=()=>{
+  const newVal=periodEl.value;
+  if (breakdown==='week'){ periodKey=newVal; buildPeriodSelect(); refreshAll(); }
+  else { periodKey=newVal; chosenMonthIndex=Number(newVal.split('-')[1])-1; buildMonthSelect(); buildPeriodSelect(); refreshAll(); }
+};
+
+/* ===== CSV Import (Spend) ===== */
+let rawCSV=null;
+csvFileEl.onchange=(e)=>{
+  const file=e.target.files?.[0]; if(!file) return;
+  Papa.parse(file,{header:true,skipEmptyLines:true,complete:(res)=>{
+    rawCSV=res.data;
+    const headers=res.meta.fields || Object.keys(rawCSV[0]||{});
+    mappingBox.style.display='block';
+    [colDate,colVehicle,colQty,colUnitCost,colTotalCost,colDesc,colItem].forEach(sel=>{
+      sel.innerHTML='<option value="">— none —</option>'+headers.map(h=>`<option value="${h}">${h}</option>`).join('');
+    });
+    const pick=rx=>headers.find(h=>rx.test(h.toLowerCase()))||'';
+    colDate.value     = pick(/date|purchased|transaction|order/);
+    colVehicle.value  = pick(/vehicle|equipment|truck|unit|asset|vin|veh/);
+    colQty.value      = pick(/qty|quantity|amount|units|count/);
+    colUnitCost.value = pick(/unit.?cost|unit.?price|cost|price/);
+    colTotalCost.value= pick(/total.?cost|total|extended|ext.?cost/);
+    colDesc.value     = pick(/desc|description|detail|memo|note/);
+    colItem.value     = pick(/item|sku|number|code|id/);
+    parseInfo.textContent = `Detected ${rawCSV.length.toLocaleString()} rows. Map columns and click Apply.`;
+
+    // Set year scaffolding now that we have some data (even before Apply)
+    selectedYear = latestYearInData();
+    buildYearSelect(); buildMonthSelect(); buildPeriodSelect();
+  }});
+};
+
+applyMappingBtn.onclick=()=>{
+  if(!rawCSV) return;
+  const rows=[];
+  rawCSV.forEach(r=>{
+    const ds=r[colDate.value]; if(!ds) return;
+    const d=new Date(ds); if(isNaN(d)) return;
+    const veh=(r[colVehicle.value]??'').toString().trim(); if(!veh) return;
+    const qty=parseFloat(r[colQty.value]); const quantity = isNaN(qty)?null:qty;
+    const unit=parseFloat(r[colUnitCost.value]); const unitCost = isNaN(unit)?null:unit;
+    const tot=parseFloat(r[colTotalCost.value]); let totalCost = isNaN(tot)?null:tot;
+    if (totalCost==null && unitCost!=null && quantity!=null) totalCost = unitCost*quantity;
+    if (totalCost==null && unitCost!=null) totalCost = unitCost;
+    rows.push({
+      Date: d.toISOString().slice(0,10),
+      Manager: null, // will be filled by roster if provided
+      VehicleNumber: veh,
+      Quantity: quantity,
+      UnitCost: unitCost,
+      TotalCost: totalCost,
+      Description: (r[colDesc.value]??'').toString(),
+      ItemNumber: (r[colItem.value]??'').toString()
+    });
+  });
+  if (rows.length===0){ parseInfo.textContent='No valid rows found with the selected columns.'; return; }
+  data = rows;
+  selectedVehicle=null;
+  selectedYear = latestYearInData();
+  monthsPresent = monthsForYear(selectedYear);
+  latestMonthIndex = monthsPresent[monthsPresent.length-1] ?? 0;
+  chosenMonthIndex = latestMonthIndex;
+  periodKey='1';
+  managers = managersForYear(selectedYear);
+  selectedManagers=[...managers];
+  buildYearSelect(); buildManagerChips(); buildMonthSelect(); buildPeriodSelect(); refreshAll();
+  parseInfo.textContent = `Loaded ${rows.length.toLocaleString()} rows (${yearsInData().join(', ')||'—'}).`;
+};
+
+/* ===== Roster Upload & Template ===== */
+rosterFileEl.onchange=(e)=>{
+  const file=e.target.files?.[0]; if(!file) return;
+  Papa.parse(file,{header:true,skipEmptyLines:true,complete:(res)=>{
+    const rosterRows = res.data;
+    const vehKey = (res.meta.fields||[]).find(h=>/vehicle(number)?|vehicle|equipment|unit|asset|vin|veh/i.test(h)) || 'VehicleNumber';
+    const mgrKey = (res.meta.fields||[]).find(h=>/manager|owner|supervisor|lead/i.test(h)) || 'Manager';
+    rosterMap = new Map();
+    rosterRows.forEach(r=>{
+      const veh = (r[vehKey]??'').toString().trim();
+      const mgr = (r[mgrKey]??'').toString().trim();
+      if (veh) rosterMap.set(veh, mgr);
+    });
+    const count = rosterMap.size;
+    rosterInfoEl.textContent = `Roster loaded (${count} vehicles mapped). Unmapped vehicles show as "Unassigned".`;
+    managers = managersForYear(selectedYear); selectedManagers = [...managers];
+    buildManagerChips(); refreshAll();
+  }});
+};
+downloadRosterBtn.onclick=()=>{
+  if (!data.length){ alert('Upload your Spend CSV first, then try again.'); return; }
+  const allVehicles = Array.from(new Set(data.map(r=>r.VehicleNumber))).sort();
+  const lines = ['VehicleNumber,Manager', ...allVehicles.map(v=>`${csvEscape(v)},`)];
+  downloadTextFile('manager_roster_template.csv', lines.join('\n'));
+};
+function csvEscape(v){
+  if (v==null) return '';
+  const s=String(v);
+  if (s.includes(',') || s.includes('"') || s.includes('\n')) return `"${s.replace(/"/g,'""')}"`;
+  return s;
+}
+
+/* ===== Init ===== */
+function init(){ buildYearSelect(); buildManagerChips(); buildMonthSelect(); buildPeriodSelect(); refreshAll(); }
+init();
+</script>
+</body>
+</html>
